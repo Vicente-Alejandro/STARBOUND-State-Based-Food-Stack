@@ -1,0 +1,46 @@
+[h1]State-Based Food Stack[/h1]
+
+Tired of harvesting crops or cooking meals only to watch your inventory fill up with scattered stacks of [b]1[/b], [b]2[/b], and [b]3[/b] — even when every item has the exact same freshness description?
+
+[b]State-Based Food Stack[/b] fixes Starbound's perishable [b]food stack[/b] system natively by grouping food items by their [b]freshness state[/b] instead of exact per-second decimals — [b]without removing spoilage[/b], without extra UI buttons, and without breaking custom stack limits from [b]Frackin' Universe[/b] or other mods.
+
+[hr][/hr]
+
+[h2]Key Features[/h2]
+[list]
+[*][b]100% Native Stackable Food Everywhere:[/b] Food items in the same freshness state stack automatically in your inventory, hotbar, chests, refrigerators, crafting output, harvest pickups, Shift+Click transfers, and the Sort button.
+[*][b]Spoilage Preserved (Not Removed):[/b] Unlike no-rot mods, food still spoils naturally over the exact same expected shelf life (~3 hours in Vanilla, ~3h 20m in Frackin' Universe), respecting each food's [code]rottingMultiplier[/code] and pausing completely inside refrigerators.
+[*][b]Smart Stack-Limit Preservation:[/b] Perishable foods locked at [code]maxStack: 1[/code] (all Vanilla food, cooked meals, and single-stack modded food) are raised to [b]64[/b]. Any higher stack limit already configured by Frackin' Universe or other mods ([b]10[/b], [b]20[/b], [b]99[/b], [b]100[/b], [b]1000[/b]) is kept completely intact.
+[*][b]Automatic Vanilla & Frackin' Universe Support:[/b] Dynamically reads [code]/items/rotting.config[/code] at runtime — supporting Vanilla's freshness tiers, Frackin' Universe's 11 freshness tiers, and FU's [code]Food: X[/code] tooltip readout out of the box.
+[*][b]Zero UI Clutter & Zero Lag:[/b] No extra buttons, no custom machines, no background inventory loops, and no pickup-sound spam.
+[*][b]Safe Mid-Save Install & Uninstall:[/b] Existing food from ongoing saves automatically normalizes into its current freshness state and becomes stackable right away. Uses only standard vanilla item parameters, so uninstalling cleanly restores vanilla countdown behavior.
+[/list]
+
+[hr][/hr]
+
+[h2]How It Works[/h2]
+In Starbound, two items can only stack if their internal parameters match identically. Vanilla food subtracts a continuous decimal from [code]timeToRot[/code] every 10 seconds (e.g., [code]11989.94[/code] vs [code]11973.12[/code]), preventing items collected seconds apart from stacking even while they share the same freshness label.
+
+[b]State-Based Food Stack[/b] quantizes every perishable food item to the canonical value of its current freshness tier. Transitions to the next freshness tier use a memoryless probabilistic step (similar to Minecraft's random ticks) mathematically calibrated to each tier's exact duration:
+[list]
+[*]Expected total shelf life matches vanilla/modded values identically — whether carried in your inventory (10-second ticks) or left in a wooden chest for hours.
+[*]Items in [b]different[/b] freshness states remain in separate stacks (for example, fresh tomatoes never mix with aging tomatoes).
+[*]Items in the [b]same[/b] freshness state have no hidden countdown difference: combining them will [b]never ruin a fresh stack[/b] and cannot be exploited to reset spoilage timers.
+[*]When a stack degrades to the next freshness state (or rots from the final state), the stack transitions together and can immediately combine with any other stack already in that state.
+[/list]
+
+[hr][/hr]
+
+[h2]Compatibility[/h2]
+[list]
+[*][b]Vanilla Starbound:[/b] Fully compatible.
+[*][b]Frackin' Universe:[/b] Fully compatible (loads automatically after FU, preserves [code]Food: X[/code] tooltips, all 11 FU freshness tiers, and FU stack limits).
+[*][b]Other Mods:[/b] Works automatically with any food mod using Starbound's standard [code]buildfood.lua[/code] and [code]rotting.lua[/code] (tested alongside Elithian Races, Shellguard, bk3k's Inventory, and Quickbar Mini).
+[*][b]Multiplayer:[/b] Recommended on both client and server so container and player aging behave identically.
+[*][b]Incompatible With:[/b] Other mods that overwrite [code]/items/buildscripts/buildfood.lua[/code] or [code]/scripts/items/rotting.lua[/code] (such as [i]Rot-B-Gone[/i], [i]Classic Food Mechanics[/i], or [i]Improved Food Descriptions[/i]).
+[/list]
+
+[hr][/hr]
+
+[h2]Credits[/h2]
+Created by [b]Umanin[/b]. Feedback, bug reports, and compatibility suggestions are welcome in the comments!
