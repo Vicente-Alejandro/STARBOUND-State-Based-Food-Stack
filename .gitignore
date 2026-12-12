@@ -1,0 +1,11 @@
+# Local Starbound build output
+dist/
+*.pak
+
+# Python cache artifacts
+__pycache__/
+*.py[cod]
+
+# OS metadata files
+.DS_Store
+Thumbs.db
