@@ -1,100 +1,145 @@
+<div align="center">
+
 # State-Based Food Stack
 
-[![Steam Workshop](https://img.shields.io/badge/Steam%20Workshop-Subscribe-1b2838?logo=steam&logoColor=white)](https://steamcommunity.com/sharedfiles/filedetails/?id=3855174454)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+**Stacks Starbound food by freshness state while preserving spoilage.**
 
-A lightweight Starbound mod that enables **native food stacking by freshness state** without removing spoilage mechanics. Works out of the box with both **Vanilla Starbound** and **Frackin' Universe** (plus food mods that use Starbound's standard `buildfood.lua` and `rotting.lua` pipeline).
+[![Steam Workshop: 3855174454](https://img.shields.io/badge/Steam%20Workshop-3855174454-24292f?style=flat-square&logo=steam&logoColor=white)](https://steamcommunity.com/sharedfiles/filedetails/?id=3855174454)
+[![Starbound: Vanilla and FU](https://img.shields.io/badge/Starbound-Vanilla%20%2B%20FU-2e7d32?style=flat-square)](./mod/_metadata)
+[![Lua 5.3](https://img.shields.io/badge/Lua-5.3-0366d6?style=flat-square&logo=lua&logoColor=white)](./mod/scripts/items/sbfs_freshness.lua)
+[![License: MIT](https://img.shields.io/badge/License-MIT-0366d6?style=flat-square)](./LICENSE)
 
-![State-Based Food Stack — Before vs After](workshop/showcase_comparison.png)
+Native&nbsp;stacking · Discrete&nbsp;CTMC&nbsp;decay · Preserves&nbsp;FU&nbsp;limits · Mid-save&nbsp;safe
 
----
-
-## The Problem
-
-In Starbound, two inventory items can only stack if:
-1. Their `maxStack` is greater than `1`, and
-2. Their internal `parameters` JSON tables are **bit-for-bit identical**.
-
-Vanilla perishable food items track remaining shelf life using a continuous floating-point `timeToRot` value that ticks down every 10 seconds (for example, `11989.94` vs `11973.12`), and most prepared meals are hardcoded to `maxStack: 1`. As a result, identical foods harvested or cooked a few seconds apart refuse to stack — even when they display the exact same freshness description.
-
-## How It Works
-
-**State-Based Food Stack** replaces continuous per-second drift with **canonical discrete freshness states**:
-
-- **Dynamic Freshness Tiers:** Reads `/items/rotting.config` dynamically at runtime, automatically supporting both Vanilla's freshness tiers and Frackin' Universe's expanded 11-tier spoilage descriptions (as well as any custom `rotting.config` patches).
-- **100% Native Stacking Everywhere:** Every food item in the same freshness state carries the exact same canonical integer `timeToRot` and `rotTimeLabel`. Stacks merge natively across your inventory, hotbar, chests, refrigerators, crafting output, harvest pickups, Shift+Click transfers, and the Sort button — with no extra UI buttons, no background inventory loops, and no pickup-sound spam.
-- **Smart Stack-Limit Preservation:** Raises single-stack perishable food (`maxStack == 1`) up to **64**, while leaving any custom stack limit `> 1` defined by Frackin' Universe or other mods (`10`, `20`, `99`, `100`, `1000`, etc.) completely untouched.
-- **Mathematically Preserved Spoilage:** Transitions from one freshness state to the next follow a memoryless continuous-time Markov chain (CTMC) whose stage durations partition `baseTimeToRot * rottingMultiplier` exactly. Expected shelf life matches vanilla/modded values identically, whether carried in your inventory (10-second ticks) or stored in an unrefrigerated chest for hours.
-- **Refrigerator Safe & Legacy Save Friendly:** Refrigerated containers pause aging completely (`aging <= 0`). Pre-existing food from older saves automatically normalizes into its matching discrete freshness state on load or first tick.
+</div>
 
 ---
 
-## Frequently Asked Questions
+## Overview
 
-### Can adding a nearly-spoiled item ruin a fresh stack?
-No. Items in different freshness states never stack together. Within the same freshness state, there is no hidden per-second timer — every item in that state has the exact same independent probability of advancing to the next state on each aging tick (similar to Minecraft's random tick mechanic). Merging two stacks in the same freshness state neither ruins the fresher items nor resets the spoilage timer as an exploit.
+State-Based Food Stack replaces Starbound's per-second `timeToRot` countdown with canonical freshness tiers so perishable items in the same state share identical parameters and stack natively. It raises single-stack perishable food (`maxStack: 1`) to 64 while keeping higher stack limits from Frackin' Universe and other mods intact.
 
-### When a stack degrades, does the whole stack change state?
-Yes. Starbound's `ageItem` hook returns a single item descriptor per slot, so when a stack transitions to the next freshness tier (or spoils into rotten food from the final tier), the entire stack transitions together — and can immediately stack with any other stack already in that lower tier.
+<img src="workshop/showcase_comparison.png" alt="Before and after Starbound inventory grids comparing eight scattered single and small food stacks against four consolidated freshness-grouped stacks with four empty slots" width="838">
 
-### Is this safe to install or uninstall mid-playthrough?
-- **Installing mid-save:** Yes. Existing food automatically snaps to its matching freshness tier and becomes stackable immediately.
-- **Uninstalling mid-save:** Yes. Because the mod only uses standard `timeToRot` and `tooltipFields.rotTimeLabel` parameters (no custom items or custom parameter keys), uninstalling returns all food to standard continuous countdown behavior cleanly.
+*(Before-and-after inventory comparison built from native Starbound sprites via `workshop/build_art.py`; verified live in Starbound 1.4 with Frackin' Universe 6.5.8.)*
 
----
+- Eight full slots of scattered tomatoes, baked potatoes, and cooked alien meat consolidate into four freshness-grouped slots, freeing four slots.
+- Items in distinct freshness tiers (`FRESH` versus `AGING`) remain in separate stacks and spoil independently.
 
-## Compatibility
-
-- **Vanilla Starbound:** Fully supported.
-- **Frackin' Universe:** Fully supported (`includes: ["FrackinUniverse"]`, `priority: 100`). Preserves FU's `Food: X` tooltip field, FU's 11 freshness tiers, and FU's custom stack limits (`20` for produce, `99` for meats, `1000` for applicable foods, etc.).
-- **Other Food & Inventory Mods:** Compatible with Elithian Races, Shellguard, `bk3k_inventory`, Enhanced Storage, Quickbar Mini, and any mod whose perishable foods use `/items/buildscripts/buildfood.lua` and `/scripts/items/rotting.lua`.
-- **Incompatibilities:** Mods that also replace `/items/buildscripts/buildfood.lua` or `/scripts/items/rotting.lua` (such as *Rot-B-Gone*, *Classic Food Mechanics*, or *Improved Food Descriptions*) will conflict depending on load order.
+See [Installation](#installation).
 
 ---
 
-## Project Structure
+## Why State-Based Food Stack
 
-```text
-state-based-food-stack/
-├── mod/                                 # Clean Starbound mod root (for mods/ or Mod Uploader Tool)
-│   ├── _metadata                        # Mod manifest, load priority, and Steam Workshop ID
-│   ├── _previewimage                    # Steam Workshop preview image (512x512 PNG)
-│   ├── items/buildscripts/buildfood.lua # Stack limit preservation + canonical freshness builder
-│   └── scripts/items/
-│       ├── rotting.lua                  # Discrete CTMC item aging hook
-│       └── sbfs_freshness.lua           # Shared freshness-tier engine
-├── tests/verify_freshness.py            # Static Lua audit, unit tests, and Monte Carlo verifier
-└── workshop/                            # Steam Workshop BBCode description, art generator, and gallery assets
-    ├── build_art.py                     # Native Starbound pixel-art generator (reads packed.pak)
-    ├── preview.png                      # Workshop cover image
-    ├── showcase_comparison.png          # Before vs After showcase graphic
-    ├── screenshot_ingame.jpg            # Live in-game verification screenshot (Frackin' Universe)
-    └── WORKSHOP_DESCRIPTION.bbcode      # Steam Workshop listing text
-```
+In Starbound, two inventory items stack only when `maxStack > 1` and their `parameters` tables match identically. Vanilla food subtracts a continuous float from `timeToRot` every 10 seconds (`ageItemsEvery: 10`), splitting identical items harvested seconds apart into stacks of 1, 2, or 3 even while displaying the same freshness text.
+
+- **Canonical tier parameters.** `buildfood.lua` and `rotting.lua` both write the exact integer tier ceiling to `parameters.timeToRot` and matching text to `parameters.tooltipFields.rotTimeLabel`, so newly harvested, cooked, aged, and legacy-save items in the same tier stack natively across inventories, hotbars, chests, and refrigerators.
+- **Memoryless CTMC decay.** Tier transitions sample exponential waiting times sized to each tier's width (`baseTimeToRot * rottingMultiplier`), conserving expected shelf life within 0.5% across 40,000 simulated lifecycles and yielding identical decay distributions across 10-second inventory ticks and hour-long chest intervals.
+- **Preserved mod stack limits.** `sbfsFreshness.applyDefaultStackLimit` raises only perishable consumables locked at `maxStack: 1` to `64`, preserving higher limits such as Frackin' Universe's `20` (produce), `99` (meats), or `1000` (desserts).
+- **Standard-only item metadata.** Items carry no custom parameter keys outside Starbound's native `timeToRot` and `tooltipFields.rotTimeLabel`, allowing clean mid-save installation and uninstallation.
+
+| Axis | State-Based Food Stack | Traditional Food Stackers |
+|---|---|---|
+| Stacking trigger | Automatic in any inventory slot or container | Manual fridge button or disables rotting |
+| Spoilage model | Memoryless CTMC matching expected shelf life | Exact countdown (averaged on merge) or none |
+| Stack limits | Raises `maxStack: 1` to `64`; keeps limits `> 1` | Overrides all food to a fixed limit such as `1000` |
+
+Use a manual container stacker (such as *Food Stack*) if you need strictly deterministic per-second timers, or a no-rot mod if you want spoilage removed completely.
+
+### Non-Goals
+
+- **No spoilage removal.** Food still degrades through every freshness tier defined in `/items/rotting.config` and turns into `rottedItem` (`rottenfood` by default) when the final tier expires.
+- **No stack splitting on decay.** Starbound's `ageItem` hook returns a single item descriptor per slot, so when a stack transitions to a lower freshness tier, the full stack moves together.
+- **No custom UI buttons or background player loops.** Avoiding `player.consumeItem` and `player.giveItem` prevents pickup-sound spam, toast popups, and hotbar displacement.
+
+---
+
+## Requirements
+
+| Requirement | Version |
+|---|---|
+| Starbound | 1.4+ (Vanilla or modded) |
+| Python *(optional, local tests and art script)* | 3.10+ |
+| Pillow *(optional, `workshop/build_art.py` only)* | 10+ |
 
 ---
 
 ## Installation
 
-### Steam Workshop (Recommended)
+> [!NOTE]
+> Installing mid-save normalizes pre-existing perishable food onto its matching discrete freshness tier on load or first aging tick. Do not keep both the Steam Workshop subscription and a manual folder in `mods/` active at the same time.
 
-Subscribe directly on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3855174454).
+Subscribe on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3855174454), then launch Starbound and confirm in `storage/starbound.log` that `state_based_food_stack` loads after `FrackinUniverse` (when present) with zero Lua errors.
 
-### Manual Installation
+### Manual installation
 
-1. Copy the `mod/` folder into your Starbound `mods/` directory and rename it to `state_based_food_stack` (or pack it with Starbound's `asset_packer.exe` into a `.pak` file inside `mods/`).
-2. Launch Starbound.
+Clone the repository and copy `mod/` into `<Starbound>/mods/state_based_food_stack`:
 
-> **Note:** Do not keep both the Steam Workshop subscription and a manual copy in `mods/` at the same time.
+```bash
+git clone https://github.com/Vicente-Alejandro/STARBOUND-State-Based-Food-Stack.git
+cd STARBOUND-State-Based-Food-Stack
+```
 
-## Running Verification Tests
+To distribute or install as a packed archive instead of a loose directory, run Starbound's bundled `asset_packer` and place the resulting `.pak` into `<Starbound>/mods/`:
+
+```powershell
+& "<Starbound>\win32\asset_packer.exe" .\mod .\dist\state_based_food_stack.pak
+```
+
+To uninstall, unsubscribe on Steam or delete the installed folder/archive from `<Starbound>/mods/`; remaining food reverts cleanly to standard continuous countdowns.
+
+---
+
+## Architecture
+
+Every perishable consumable in Vanilla Starbound (210 items), Frackin' Universe (188 items), Elithian Races (31 items), and Shellguard (2 items) executes `/items/buildscripts/buildfood.lua` on instantiation and `/scripts/items/rotting.lua` on aging ticks. Both hooks delegate to a single shared Lua module (`mod/scripts/items/sbfs_freshness.lua`).
+
+```mermaid
+flowchart LR
+    RC["/items/rotting.config"] --> ENG["sbfs_freshness.lua"]
+    BF["buildfood.lua (init + maxStack)"] --> ENG
+    RT["rotting.lua (CTMC ageItem)"] --> ENG
+    ENG --> ITEM["Canonical Item Parameters"]
+    ITEM --> STACK["Native Inventory Stacking"]
+```
+
+| Path | Role |
+|---|---|
+| `mod/_metadata` | Mod manifest, `includes: ["FrackinUniverse"]`, `priority: 100`, Steam ID `3855174454` |
+| `mod/scripts/items/sbfs_freshness.lua` | Tier partitioning, `sb.makeRandomSource()` CTMC transitions, stack-limit helper |
+| `mod/items/buildscripts/buildfood.lua` | Item builder hook preserving `foodValueLabel` and custom `maxStack > 1` |
+| `mod/scripts/items/rotting.lua` | `ageItem` hook with per-item metadata cache, fridge pause (`aging <= 0`), and `rottedItem` conversion |
+| `tests/verify_freshness.py` | Static Lua contract audit, unit tests, and 40,000-trial Monte Carlo verifier |
+| `workshop/build_art.py` | Reproducible pixel-art generator reading `/hobo.ttf` and sprites from `packed.pak` |
+
+---
+
+## Compatibility
+
+| Mod or Environment | Status | Behavior |
+|---|---|---|
+| Vanilla Starbound | Supported | Reads base `/items/rotting.config` tiers; raises all 210 perishable items from `maxStack: 1` to `64` |
+| Frackin' Universe | Supported | Loads after FU (`includes` + `priority: 100`); preserves all 11 tiers, `Food: X` tooltips, and FU limits (`10`, `20`, `99`, `100`, `1000`) |
+| Elithian Races, Shellguard, bk3k Inventory, Quickbar Mini | Verified | Tested together in Starbound 1.4 with zero warnings or Lua exceptions in `storage/starbound.log` |
+| Multiplayer | Client and server | Install on both client and server so player and container aging match |
+| Rot-B-Gone, Classic Food Mechanics, Improved Food Descriptions | Incompatible | Overwrites `/items/buildscripts/buildfood.lua` or `/scripts/items/rotting.lua` |
+
+---
+
+## Contributing
+
+Run the verification suite after any Lua change, and regenerate Workshop images if you modify `workshop/build_art.py` (requires a local Starbound `packed.pak`):
 
 ```bash
 python tests/verify_freshness.py
+python workshop/build_art.py
 ```
+
+`tests/verify_freshness.py` checks Lua block balance and symbol parity, tier-duration conservation across Vanilla and Frackin' Universe multipliers (`0.25x`, `1.0x`, `2.0x`), `maxStack` preservation, edge cases (`aging <= 0`, `rottingMultiplier <= 0`, massive chest gaps), and 40,000-trial Monte Carlo shelf-life and memorylessness stability.
 
 ---
 
 ## License
 
-Source code and scripts are released under the [MIT License](LICENSE). Starbound game sprites and font assets referenced in Workshop preview graphics remain the property of Chucklefish Ltd.
+[MIT](./LICENSE) — Source code and scripts are released under the MIT License. Starbound sprites and font assets referenced in Workshop preview graphics remain the property of Chucklefish Ltd.
