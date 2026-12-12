@@ -1,8 +1,9 @@
 # State-Based Food Stack
 
 [![Steam Workshop](https://img.shields.io/badge/Steam%20Workshop-Subscribe-1b2838?logo=steam&logoColor=white)](https://steamcommunity.com/sharedfiles/filedetails/?id=3855174454)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-A lightweight Starbound mod by **Umanin** that enables **native food stacking by freshness state** without removing spoilage mechanics. Works out of the box with both **Vanilla Starbound** and **Frackin' Universe** (plus food mods that use Starbound's standard `buildfood.lua` and `rotting.lua` pipeline).
+A lightweight Starbound mod that enables **native food stacking by freshness state** without removing spoilage mechanics. Works out of the box with both **Vanilla Starbound** and **Frackin' Universe** (plus food mods that use Starbound's standard `buildfood.lua` and `rotting.lua` pipeline).
 
 ![State-Based Food Stack — Before vs After](workshop/showcase_comparison.png)
 
@@ -94,6 +95,6 @@ python tests/verify_freshness.py
 
 ---
 
-## License & Credits
+## License
 
-Created by **Umanin**.
+Source code and scripts are released under the [MIT License](LICENSE). Starbound game sprites and font assets referenced in Workshop preview graphics remain the property of Chucklefish Ltd.
