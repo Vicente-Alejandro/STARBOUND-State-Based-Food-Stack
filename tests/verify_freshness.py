@@ -10,6 +10,7 @@ Performs:
 
 from __future__ import annotations
 
+import json
 import math
 import pathlib
 import random
@@ -394,10 +395,104 @@ def test_monte_carlo_shelf_life_and_memorylessness() -> None:
     print("[PASS] Monte Carlo shelf-life and memorylessness verification")
 
 
+def resolve_bar_color(stage: int, total_stages: int, label: str | None) -> str:
+    if stage >= total_stages:
+        return "emerald"
+    if isinstance(label, str):
+        low = label.lower()
+        for tag, color in (("^red;", "red"), ("^orange;", "orange"), ("^yellow;", "yellow"), ("^cyan;", "lime"), ("^green;", "green")):
+            if tag in low:
+                return color
+    ratio = stage / max(1, total_stages)
+    if ratio > 0.85:
+        return "emerald"
+    if ratio > 0.68:
+        return "green"
+    if ratio > 0.50:
+        return "lime"
+    if ratio > 0.32:
+        return "yellow"
+    if ratio > 0.16:
+        return "orange"
+    return "red"
+
+
+def resolve_bar_step(stage: int, total_stages: int) -> int:
+    if stage <= 0 or total_stages <= 0:
+        return 1
+    return max(1, min(12, math.floor((stage / total_stages) * 12 + 0.5)))
+
+
+def strip_legacy_spoil_bar(parameters: dict[str, Any]) -> None:
+    inv = parameters.get("inventoryIcon")
+    if isinstance(inv, list):
+        for layer in inv:
+            if isinstance(layer, dict) and isinstance(layer.get("image"), str) and "durability-bar.png" in layer["image"]:
+                del parameters["inventoryIcon"]
+                return
+
+
+def test_freshness_bar_assets_and_mapping() -> None:
+    """Verify freshness bar spritesheet, frames manifest, sbfs_config.json, and color/step mappings."""
+    cfg = json.loads((MOD_ROOT / "items/sbfs_config.json").read_text(encoding="utf-8"))
+    assert cfg["showFreshnessBar"] is True
+    assert cfg["barOffset"] == [0, 6]
+
+    meta = json.loads((MOD_ROOT / "_metadata").read_text(encoding="utf-8"))
+    assert meta["version"] == "1.1.0"
+    assert "food_spoil_bars" in meta["includes"]
+
+    frames_data = json.loads((MOD_ROOT / "interface/sbfs/freshness_bar.frames").read_text(encoding="utf-8"))
+    grid = frames_data["frameGrid"]
+    assert grid["size"] == [14, 4]
+    assert grid["dimensions"] == [12, 6]
+    all_frames = {name for row in grid["names"] for name in row}
+    assert len(all_frames) == 72
+
+    png_path = MOD_ROOT / "interface/sbfs/freshness_bar.png"
+    assert png_path.exists() and png_path.stat().st_size > 0
+
+    # Vanilla 4-tier progression: emerald.12 -> yellow.9 -> orange.6 -> red.3
+    vanilla = FreshnessEngineModel(VANILLA_ROTTING_CONFIG)
+    v_tiers = vanilla.get_tiers(10800)
+    v_frames = [f"{resolve_bar_color(i, len(v_tiers), t['label'])}.{resolve_bar_step(i, len(v_tiers))}" for i, t in enumerate(v_tiers, 1)]
+    assert v_frames == ["red.3", "orange.6", "yellow.9", "emerald.12"], f"Unexpected Vanilla bar frames: {v_frames}"
+    assert all(f in all_frames for f in v_frames)
+
+    # FU 11-tier progression: monotonic widths 1..12 across 6 smooth color tiers
+    fu = FreshnessEngineModel(FU_ROTTING_CONFIG)
+    fu_tiers = fu.get_tiers(12000)
+    fu_frames = [f"{resolve_bar_color(i, len(fu_tiers), t['label'])}.{resolve_bar_step(i, len(fu_tiers))}" for i, t in enumerate(fu_tiers, 1)]
+    assert fu_frames == [
+        "red.1", "red.2", "orange.3", "orange.4", "yellow.5", "yellow.7",
+        "lime.8", "lime.9", "green.10", "green.11", "emerald.12",
+    ], f"Unexpected FU bar frames: {fu_frames}"
+    assert all(f in all_frames for f in fu_frames)
+
+    # Legacy Food Spoil Bars cleanup strips durability-bar.png while preserving custom parameter icons
+    legacy_params: dict[str, Any] = {
+        "timeToRot": 10800,
+        "inventoryIcon": [
+            {"image": "bakedpotato.png"},
+            {"image": "/interface/durability-bar.png:0?scale=0.66;1;", "position": [0, -4]},
+            {"image": "/interface/durability-bar.png:1?scale=0.66;1;?addmask=/interface/durability-bar.png;4;0;", "position": [0, -4]},
+        ],
+    }
+    strip_legacy_spoil_bar(legacy_params)
+    assert "inventoryIcon" not in legacy_params
+
+    custom_params: dict[str, Any] = {"inventoryIcon": [{"image": "/custom/badge.png"}]}
+    strip_legacy_spoil_bar(custom_params)
+    assert "inventoryIcon" in custom_params
+
+    print("[PASS] Freshness bar assets, 6-color/12-step Vanilla+FU mapping, and legacy Food Spoil Bars cleanup")
+
+
 if __name__ == "__main__":
     test_lua_static_audit()
     test_tier_partitioning_and_conservation()
     test_max_stack_preservation_and_parameter_identity()
     test_edge_cases()
+    test_freshness_bar_assets_and_mapping()
     test_monte_carlo_shelf_life_and_memorylessness()
     print("\nALL VERIFICATION CHECKS PASSED.")
