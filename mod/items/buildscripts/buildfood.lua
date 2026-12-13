@@ -8,18 +8,22 @@ function build(directory, config, parameters, level, seed)
 
   if isPerishable then
     sbfsFreshness.applyDefaultStackLimit(config, parameters)
+    sbfsFreshness.stripLegacySpoilBarIcon(parameters)
 
     local rottingMultiplier = parameters.rottingMultiplier or config.rottingMultiplier or 1.0
     local maxRotTime = sbfsFreshness.computeMaxRotTime(rottingMultiplier)
 
     if maxRotTime then
       local tiers = sbfsFreshness.getTiers(maxRotTime)
+      local stage = 1
       if parameters.timeToRot == nil then
-        sbfsFreshness.applyStageToParameters(parameters, #tiers, tiers)
+        stage = #tiers
+        sbfsFreshness.applyStageToParameters(parameters, stage, tiers)
       elseif parameters.timeToRot > 0 then
-        local stage = sbfsFreshness.findStage(parameters.timeToRot, tiers)
+        stage = sbfsFreshness.findStage(parameters.timeToRot, tiers)
         sbfsFreshness.applyStageToParameters(parameters, stage, tiers)
       end
+      sbfsFreshness.applyFreshnessBarIcon(directory, config, stage, tiers)
     end
   end
 

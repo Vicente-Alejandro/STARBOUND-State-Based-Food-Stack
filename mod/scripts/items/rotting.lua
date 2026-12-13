@@ -28,6 +28,7 @@ function ageItem(baseItem, aging)
     }
   end
 
+  sbfsFreshness.stripLegacySpoilBarIcon(baseItem.parameters)
   sbfsFreshness.applyStageToParameters(baseItem.parameters, stage, tiers)
   return baseItem
 end

@@ -12,11 +12,14 @@
 sbfsFreshness = sbfsFreshness or {}
 
 sbfsFreshness.DEFAULT_SINGLE_STACK_LIMIT = 64
+sbfsFreshness.BAR_STEPS = 12
+sbfsFreshness.BAR_IMAGE_PATH = "/interface/sbfs/freshness_bar.png"
 
 local MIN_UNIFORM_SAMPLE = 1e-12
 local MAX_UNIFORM_SAMPLE = 1.0 - 1e-12
 
 local cachedConfig = nil
+local cachedSettings = nil
 local cachedTiersByMaxRot = {}
 local cachedItemMeta = {}
 local cachedRng = nil
@@ -54,9 +57,35 @@ end
 --- Clears internal module caches (intended for test harnesses).
 function sbfsFreshness.resetCaches()
   cachedConfig = nil
+  cachedSettings = nil
   cachedTiersByMaxRot = {}
   cachedItemMeta = {}
   cachedRng = nil
+end
+
+--- Loads `/items/sbfs_config.json` once per script context with safe defaults.
+function sbfsFreshness.getSettings()
+  if cachedSettings then
+    return cachedSettings
+  end
+
+  local defaults = {
+    showFreshnessBar = true,
+    barOffset = { 0, 6 }
+  }
+
+  local ok, raw = pcall(root.assetJson, "/items/sbfs_config.json")
+  if ok and type(raw) == "table" then
+    if type(raw.showFreshnessBar) == "boolean" then
+      defaults.showFreshnessBar = raw.showFreshnessBar
+    end
+    if type(raw.barOffset) == "table" and type(raw.barOffset[1]) == "number" and type(raw.barOffset[2]) == "number" then
+      defaults.barOffset = { raw.barOffset[1], raw.barOffset[2] }
+    end
+  end
+
+  cachedSettings = defaults
+  return cachedSettings
 end
 
 --- Returns the localized tooltip freshness description for a given `rotTime`.
@@ -238,4 +267,145 @@ function sbfsFreshness.getItemRottingMeta(itemName)
 
   cachedItemMeta[itemName] = meta
   return meta
+end
+
+local function resolveIconPath(directory, imagePath)
+  if type(imagePath) ~= "string" or imagePath == "" then
+    return imagePath
+  end
+  if string.sub(imagePath, 1, 1) == "/" then
+    return imagePath
+  end
+  if type(directory) == "string" and directory ~= "" then
+    if string.sub(directory, -1) == "/" then
+      return directory .. imagePath
+    end
+    return directory .. "/" .. imagePath
+  end
+  return imagePath
+end
+
+--- Maps a discrete stage and its tooltip label onto one of six bar color tiers.
+function sbfsFreshness.resolveBarColor(stage, totalStages, label)
+  local total = totalStages or 1
+  local current = stage or 1
+  if current >= total then
+    return "emerald"
+  end
+
+  if type(label) == "string" then
+    local lower = string.lower(label)
+    if string.find(lower, "^red;", 1, true) then
+      return "red"
+    elseif string.find(lower, "^orange;", 1, true) then
+      return "orange"
+    elseif string.find(lower, "^yellow;", 1, true) then
+      return "yellow"
+    elseif string.find(lower, "^cyan;", 1, true) then
+      return "lime"
+    elseif string.find(lower, "^green;", 1, true) then
+      return "green"
+    end
+  end
+
+  local ratio = current / math.max(1, total)
+  if ratio > 0.85 then
+    return "emerald"
+  elseif ratio > 0.68 then
+    return "green"
+  elseif ratio > 0.50 then
+    return "lime"
+  elseif ratio > 0.32 then
+    return "yellow"
+  elseif ratio > 0.16 then
+    return "orange"
+  end
+  return "red"
+end
+
+--- Maps a discrete stage index onto a 1..12 pixel fill step.
+function sbfsFreshness.resolveBarStep(stage, totalStages)
+  if not stage or stage <= 0 or not totalStages or totalStages <= 0 then
+    return 1
+  end
+  local step = math.floor((stage / totalStages) * sbfsFreshness.BAR_STEPS + 0.5)
+  if step < 1 then
+    return 1
+  elseif step > sbfsFreshness.BAR_STEPS then
+    return sbfsFreshness.BAR_STEPS
+  end
+  return step
+end
+
+--- Removes legacy `durability-bar.png` parameter overlays left behind by
+-- Food Spoil Bars so pre-existing items normalize and stack cleanly.
+function sbfsFreshness.stripLegacySpoilBarIcon(parameters)
+  if type(parameters) ~= "table" or type(parameters.inventoryIcon) ~= "table" then
+    return
+  end
+
+  for _, layer in ipairs(parameters.inventoryIcon) do
+    if type(layer) == "table" and type(layer.image) == "string" then
+      if string.find(layer.image, "durability-bar.png", 1, true) then
+        parameters.inventoryIcon = nil
+        return
+      end
+    end
+  end
+end
+
+--- Appends the native pixel-art freshness bar overlay onto `config.inventoryIcon`
+-- without mutating `parameters`, preserving bit-identical stack parameters and
+-- clean uninstallation.
+function sbfsFreshness.applyFreshnessBarIcon(directory, config, stage, tiers)
+  local settings = sbfsFreshness.getSettings()
+  if not settings.showFreshnessBar then
+    return
+  end
+
+  if type(config) ~= "table" or not config.inventoryIcon or type(tiers) ~= "table" or #tiers == 0 then
+    return
+  end
+
+  local safeStage = stage or #tiers
+  if safeStage < 1 then
+    safeStage = 1
+  elseif safeStage > #tiers then
+    safeStage = #tiers
+  end
+
+  local tier = tiers[safeStage]
+  local color = sbfsFreshness.resolveBarColor(safeStage, #tiers, tier and tier.label)
+  local step = sbfsFreshness.resolveBarStep(safeStage, #tiers)
+  local offset = settings.barOffset or { 0, 6 }
+  local barLayer = {
+    image = string.format("%s:%s.%d", sbfsFreshness.BAR_IMAGE_PATH, color, step),
+    position = { offset[1], offset[2] }
+  }
+
+  local baseIcon = config.inventoryIcon
+  if type(baseIcon) == "string" then
+    config.inventoryIcon = {
+      { image = resolveIconPath(directory, baseIcon) },
+      barLayer
+    }
+  elseif type(baseIcon) == "table" then
+    local layers = {}
+    for _, layer in ipairs(baseIcon) do
+      if type(layer) == "table" and type(layer.image) == "string" then
+        if not string.find(layer.image, "freshness_bar.png", 1, true) then
+          local copy = {}
+          for k, v in pairs(layer) do
+            copy[k] = v
+          end
+          copy.image = resolveIconPath(directory, copy.image)
+          layers[#layers + 1] = copy
+        end
+      else
+        layers[#layers + 1] = layer
+      end
+    end
+    layers[#layers + 1] = barLayer
+    config.inventoryIcon = layers
+  end
 end
