@@ -244,8 +244,9 @@ def draw_inventory_slot(
     count: int | None,
     count_font: ImageFont.FreeTypeFont,
     state_color: tuple[int, int, int, int] | None = None,
+    bar_sprite: Image.Image | None = None,
 ) -> None:
-    """Draws an authentic Starbound inventory slot with optional freshness border, food icon, and stack count."""
+    """Draws an authentic Starbound inventory slot with optional freshness border, food icon, bar, and count."""
     x, y = pos
     slot_scaled = scale_nearest(slot_sprite, slot_scale)
     sw, sh = slot_scaled.size
@@ -266,6 +267,12 @@ def draw_inventory_slot(
         iy = y + (sh - icon_scaled.height) // 2
         canvas.alpha_composite(icon_scaled, (ix, iy))
 
+    if bar_sprite is not None:
+        bar_scaled = scale_nearest(bar_sprite, slot_scale)
+        bx = x + (sw - bar_scaled.width) // 2
+        by = y + slot_scale  # 1 native pixel below the slot top border, matching barOffset [0, 6]
+        canvas.alpha_composite(bar_scaled, (bx, by))
+
     if count is not None:
         draw_crisp_text(
             canvas,
@@ -278,6 +285,10 @@ def draw_inventory_slot(
             shadow_offset=(1, 1),
             anchor="rb",
         )
+
+
+def crop_bar(bar_sheet: Image.Image, row: int, step: int) -> Image.Image:
+    return bar_sheet.crop(((step - 1) * 14, row * 4, step * 14, (row + 1) * 4))
 
 
 def draw_state_pill(
@@ -322,13 +333,14 @@ def build_preview(pak: PakReader, font_bytes: bytes) -> Image.Image:
     d.rectangle((4, 4, W - 5, H - 5), outline=BEVEL_MID, width=3)
     d.rectangle((7, 7, W - 8, H - 8), outline=BEVEL_DARK, width=2)
 
-    # Load real Starbound sprites
+    # Load real Starbound sprites + our native v1.1.0 freshness bar spritesheet
     empty_slot = pak.load_image("/interface/inventory/empty.png")
     bigfood_sheet = pak.load_image("/interface/inventory/bigfood.png")
     bigfood_icon = bigfood_sheet.crop((56, 0, 84, 16))  # frame 2: baseChecked
     tomato = pak.load_image("/items/generic/produce/tomatoicon.png")
     baked_potato = pak.load_image("/items/generic/food/tier1/bakedpotato.png")
     cooked_meat = pak.load_image("/items/generic/meat/cookedalienmeat.png")
+    bar_sheet = Image.open(MOD_DIR / "interface/sbfs/freshness_bar.png").convert("RGBA")
 
     # Starbound's hobo.ttf is authored on an 8px bitmap grid; multiples of 8px render razor-sharp
     font_title_top = load_hobo_font(font_bytes, 40)
@@ -379,12 +391,12 @@ def build_preview(pak: PakReader, font_bytes: bytes) -> Image.Image:
     slot_y = 212
 
     slots = [
-        (tomato, 64, "FRESH", COL_GREEN),
-        (baked_potato, 20, "AGING", COL_YELLOW),
-        (cooked_meat, 12, "STALE", COL_ORANGE),
+        (tomato, 64, "FRESH", COL_GREEN, crop_bar(bar_sheet, 0, 12)),
+        (baked_potato, 20, "AGING", COL_YELLOW, crop_bar(bar_sheet, 3, 7)),
+        (cooked_meat, 12, "STALE", COL_ORANGE, crop_bar(bar_sheet, 4, 4)),
     ]
 
-    for idx, (sprite, count, label, color) in enumerate(slots):
+    for idx, (sprite, count, label, color, bar_img) in enumerate(slots):
         sx = start_x + idx * (slot_size + gap)
         draw_inventory_slot(
             canvas,
@@ -396,6 +408,7 @@ def build_preview(pak: PakReader, font_bytes: bytes) -> Image.Image:
             count=count,
             count_font=font_count,
             state_color=color,
+            bar_sprite=bar_img,
         )
         draw_state_pill(
             canvas,
@@ -411,7 +424,7 @@ def build_preview(pak: PakReader, font_bytes: bytes) -> Image.Image:
     draw_crisp_text(
         canvas,
         (W // 2, 386),
-        "Stack by Freshness  |  Spoilage Kept",
+        "Freshness Bars  |  Spoilage Kept",
         font_sub,
         fill=COL_MUTED,
         outline=COL_BLACK,
@@ -481,6 +494,7 @@ def build_showcase(pak: PakReader, font_bytes: bytes) -> Image.Image:
     baked_potato = pak.load_image("/items/generic/food/tier1/bakedpotato.png")
     cooked_meat = pak.load_image("/items/generic/meat/cookedalienmeat.png")
     bread = pak.load_image("/items/generic/food/tier1/bread.png")
+    bar_sheet = Image.open(MOD_DIR / "interface/sbfs/freshness_bar.png").convert("RGBA")
 
     # All sizes are exact multiples of 8px to match hobo.ttf's native pixel grid
     font_h1 = load_hobo_font(font_bytes, 48)
@@ -569,14 +583,14 @@ def build_showcase(pak: PakReader, font_bytes: bytes) -> Image.Image:
     def draw_grid(
         cx: int,
         top_y: int,
-        entries: list[tuple[Image.Image | None, int | None, str | None, tuple[int, int, int, int] | None]],
+        entries: list[tuple[Image.Image | None, int | None, str | None, tuple[int, int, int, int] | None, Image.Image | None]],
     ) -> None:
         gx0 = cx - grid_w // 2
         for idx in range(8):
             row, col = divmod(idx, 4)
             sx = gx0 + col * (slot_sz + col_gap)
             sy = top_y + row * (slot_sz + row_gap)
-            sprite, count, tag, color = entries[idx]
+            sprite, count, tag, color, bar_img = entries[idx]
             draw_inventory_slot(
                 canvas,
                 (sx, sy),
@@ -587,6 +601,7 @@ def build_showcase(pak: PakReader, font_bytes: bytes) -> Image.Image:
                 count=count,
                 count_font=font_count,
                 state_color=color,
+                bar_sprite=bar_img,
             )
             if tag and color:
                 draw_state_pill(
@@ -602,36 +617,26 @@ def build_showcase(pak: PakReader, font_bytes: bytes) -> Image.Image:
 
     grid_y = panel_top + 92
 
-    # Exact item conservation:
-    # Left (8/8 slots FULL):
-    #   Tomatoes: 3 (Fresh) + 2 (Fresh) + 1 (Fresh) + 1 (Aging) = 6 Fresh + 1 Aging
-    #   Baked Potato (vanilla maxStack 1): 1 (Fresh) + 1 (Fresh) = 2 Fresh
-    #   Cooked Alien Meat: 2 (Fresh)
-    #   Bread (vanilla maxStack 1): 1 (Fresh)
     before_entries = [
-        (tomato, 3, "11990s", COL_GREEN),
-        (baked_potato, 1, "max: 1", COL_RED),
-        (tomato, 2, "11974s", COL_GREEN),
-        (cooked_meat, 2, "11960s", COL_GREEN),
-        (baked_potato, 1, "max: 1", COL_RED),
-        (tomato, 1, "3140s", COL_YELLOW),
-        (bread, 1, "max: 1", COL_RED),
-        (tomato, 1, "11942s", COL_GREEN),
+        (tomato, 3, "11990s", COL_GREEN, None),
+        (baked_potato, 1, "max: 1", COL_RED, None),
+        (tomato, 2, "11974s", COL_GREEN, None),
+        (cooked_meat, 2, "11960s", COL_GREEN, None),
+        (baked_potato, 1, "max: 1", COL_RED, None),
+        (tomato, 1, "3140s", COL_YELLOW, None),
+        (baked_potato, 1, "max: 1", COL_RED, None),
+        (tomato, 1, "11942s", COL_GREEN, None),
     ]
 
-    # Right (5/8 slots? Wait: 6 Fresh Tomato, 1 Aging Tomato, 2 Baked Potato, 2 Cooked Meat, 1 Bread = 5 slots, OR
-    # replace bread with a 3rd Baked Potato so it's 4/8 slots = clean 50% freed with exact conservation!)
-    before_entries[6] = (baked_potato, 1, "max: 1", COL_RED)
-
     after_entries = [
-        (tomato, 6, "FRESH", COL_GREEN),
-        (tomato, 1, "AGING", COL_YELLOW),
-        (baked_potato, 3, "FRESH", COL_GREEN),
-        (cooked_meat, 2, "FRESH", COL_GREEN),
-        (None, None, None, None),
-        (None, None, None, None),
-        (None, None, None, None),
-        (None, None, None, None),
+        (tomato, 6, "FRESH", COL_GREEN, crop_bar(bar_sheet, 0, 12)),
+        (tomato, 1, "AGING", COL_YELLOW, crop_bar(bar_sheet, 3, 7)),
+        (baked_potato, 3, "FRESH", COL_GREEN, crop_bar(bar_sheet, 0, 12)),
+        (cooked_meat, 2, "FRESH", COL_GREEN, crop_bar(bar_sheet, 1, 10)),
+        (None, None, None, None, None),
+        (None, None, None, None, None),
+        (None, None, None, None, None),
+        (None, None, None, None, None),
     ]
 
     draw_grid(left_cx, grid_y, before_entries)
@@ -673,8 +678,8 @@ def build_showcase(pak: PakReader, font_bytes: bytes) -> Image.Image:
     card_w = (W - 72 - 2 * card_gap) // 3
     cards = [
         ("SMART STACK LIMITS", "maxStack 1 -> 64 | Keeps FU 20/99/1000", COL_GOLD),
-        ("TRUE SPOILAGE KEPT", "Same avg shelf life | Fridges pause rot", COL_GREEN),
-        ("100% NATIVE & SAFE", "No extra UI buttons | Mid-save safe", COL_CYAN),
+        ("COLOR FRESHNESS BARS", "6-color 12-step bars | Edible at a glance", COL_GREEN),
+        ("100% NATIVE & SAFE", "True spoilage kept | Mid-save safe", COL_CYAN),
     ]
     for i, (title, desc, color) in enumerate(cards):
         cx0 = 36 + i * (card_w + card_gap)
