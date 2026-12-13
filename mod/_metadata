@@ -1,13 +1,13 @@
 {
   "author" : "Umanin",
-  "description" : "Enables native food stacking by freshness state without removing spoilage. Raises single-stack perishable food to 64 while preserving custom stack limits from mods such as Frackin' Universe.",
+  "description" : "Enables native food stacking by freshness state with color-graded pixel-art freshness bars, without removing spoilage. Raises single-stack perishable food to 64 while preserving custom stack limits from mods such as Frackin' Universe.",
   "friendlyName" : "State-Based Food Stack",
-  "includes" : ["FrackinUniverse"],
+  "includes" : ["FrackinUniverse", "food_spoil_bars"],
   "link" : "steam://url/CommunityFilePage/3855174454",
   "name" : "state_based_food_stack",
   "priority" : 100,
   "requires" : [],
   "steamContentId" : "3855174454",
   "tags" : "Food and Farming|Mechanics|Miscellaneous",
-  "version" : "1.0.0"
+  "version" : "1.1.0"
 }
